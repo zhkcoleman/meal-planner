@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Meal planner</title>
+  <link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+  <meta name="theme-color" content="#2e7d4f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <style>
+    :root {
+      --ink: #1d2a22;
+      --paper: #f6f7f3;
+      --green: #2e7d4f;
+      --tint: #e4ebe5;
+      --line: #cdd6cf;
+      --mute: #5b6a60
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      font: 16px/1.45 "Avenir Next", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom)
+    }
+
+    nav {
+      display: flex;
+      position: sticky;
+      top: 0;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+      z-index: 1
+    }
+
+    nav button {
+      flex: 1;
+      padding: 14px 4px;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: inherit
+    }
+
+    nav .on {
+      font-weight: 700;
+      box-shadow: inset 0 -3px var(--green)
+    }
+
+    main {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 4px 16px 40px
+    }
+
+    h2 {
+      font-size: 1.2rem;
+      margin: 20px 0 8px
+    }
+
+    small {
+      color: var(--mute);
+      font-weight: 400
+    }
+
+    .row small,
+    summary small {
+      display: block
+    }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin: 8px 0
+    }
+
+    label {
+      display: block;
+      margin: 12px 0 4px;
+      font-weight: 600
+    }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      padding: 10px 0;
+      margin: 0;
+      font-weight: 400
+    }
+
+    .row input {
+      width: 24px;
+      height: 24px;
+      accent-color: var(--green);
+      flex: none
+    }
+
+    .item {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+      margin: 6px 0
+    }
+
+    .item span {
+      flex: 1
+    }
+
+    .done {
+      background: var(--tint);
+      color: var(--mute)
+    }
+
+    .done span {
+      text-decoration: line-through
+    }
+
+    input:not([type=checkbox]),
+    textarea {
+      width: 100%;
+      font: inherit;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff
+    }
+
+    .go {
+      width: 100%;
+      margin-top: 16px;
+      padding: 14px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--green);
+      color: #fff;
+      font: inherit;
+      font-weight: 700
+    }
+
+    .btns {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px
+    }
+
+    .btns button {
+      padding: 8px 14px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      font: inherit
+    }
+
+    .note {
+      color: var(--mute)
+    }
+
+    .two {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 700
+    }
+
+    #st {
+      text-align: center;
+      font-size: .85rem;
+      color: #8a5a00
+    }
+  </style>
+</head>
+
+<body>
+  <nav id="tabs"></nav>
+  <div id="st"></div>
+  <main id="v"></main>
+  <script>const $ = s => document.querySelector(s);
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const J = k => { try { return JSON.parse(localStorage[k]) } catch { return null } };
+    const S = { tab: 'new', recipes: J('recipes') || [], pantry: J('pantry') || [], plan: J('plan'), hist: J('hist') || [], q: J('q') || [], sel: new Set(), ms: 8, auth: true };
+    const save = () => ['recipes', 'pantry', 'plan', 'hist', 'q'].forEach(k => { try { localStorage[k] = JSON.stringify(S[k]) } catch { } });
+    const show = g => g.unit == 'count' ? g.qty : g.qty + ' ' + g.unit;
+    async function api(p, m, b) {
+      const r = await fetch('/api' + p, m ? { method: m, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) } : undefined);
+      const d = await r.json(); if (r.status == 401 && S.auth) { S.auth = false; render() }
+      if (!r.ok) { const x = Error(d.error || 'Request failed'); x.status = r.status; throw x } return d
+    }
+    const TABS = [['new', 'Plan'], ['cook', 'Cook'], ['list', 'Shop'], ['recipes', 'Recipes'], ['hist', 'History']];
+    const VIEWS = {
+      new: () => `<h2>Pick this week's recipes</h2><div class=card>${S.recipes.map(r => `<label class=row><input type=checkbox ${S.sel.has(r.id) ? 'checked' : ''} onchange="pick(${r.id},this.checked)"><span>${esc(r.name)}<small>${r.servings} servings · ${r.cook_mins} min</small></span></label>`).join('') || '<p>No recipes yet. Add one under Recipes.</p>'}</div>
+<label>Minimum total servings<input id=ms type=number min=1 value="${S.ms}"></label>
+<label>Plan name (optional)<input id=lb></label>
+<label>Items you already have (one per line, same names as in recipes)<textarea id=pn rows=5>${esc(S.pantry.join('\n'))}</textarea></label>
+<button class=go onclick="make()">Make plan and shopping list</button>`,
+      cook: () => !S.plan ? '<p>No plan yet. Make one under Plan.</p>' : `<h2>${esc(S.plan.label)}</h2><p class=note>${S.plan.total_servings} servings from ${S.plan.items.length} recipes</p>` + S.plan.items.map(i => `<details class=card><summary>${esc(i.name)}<small>${i.servings} servings · ${i.multiplier}× recipe · ${i.cook_mins} min</small></summary><p>${esc(i.description)}</p><ul>${i.ingredients.map(g => `<li>${show(g)} ${esc(g.name)}</li>`).join('')}</ul><ol>${i.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${i.notes ? `<p class=note>${esc(i.notes)}</p>` : ''}</details>`).join(''),
+      list: () => {
+        const L = S.plan && S.plan.list; if (!L) return '<p>No shopping list yet. Make a plan first.</p>';
+        const row = i => `<label class="row item${i.checked ? ' done' : ''}"><input type=checkbox ${i.checked ? 'checked' : ''} onchange="tick(${i.id},this.checked)"><span>${esc(i.name)}</span><b>${show(i)}</b></label>`;
+        const t = L.filter(i => !i.checked), d = L.filter(i => i.checked);
+        return `${S.q.length ? `<p class=note>${S.q.length} change(s) waiting to sync</p>` : ''}<h2>To buy <small>${t.length} left</small></h2>${t.map(row).join('') || '<p>Everything is in the trolley.</p>'}<h2>In trolley <small>${d.length}</small></h2>${d.map(row).join('')}`
+      },
+      recipes: () => `<h2>Add a recipe</h2><form onsubmit="addR(event)">
+<label>Name<input name=name required></label><label>Description<input name=description></label>
+<div class=two><label>Servings made<input name=servings type=number min=1 required></label><label>Cook time (min)<input name=cook_mins type=number min=0></label></div>
+<label>Ingredients (one per line, e.g. 300 g chicken, 2 onions, 1 tbsp olive oil)<textarea name=ingredients rows=6 required></textarea></label>
+<label>Method (one step per line; {1} becomes the scaled amount of ingredient 1)<textarea name=steps rows=6></textarea></label>
+<label>Notes<textarea name=notes rows=2></textarea></label><button class=go>Save recipe</button></form>
+<h2>Your recipes</h2>`+ S.recipes.map(r => `<div class=card><b>${esc(r.name)}</b> <small>${r.servings} servings · ${r.ings.length} ingredients</small></div>`).join(''),
+      hist: () => `<h2>Past plans</h2>` + (S.hist.map(p => `<div class=card><b>${esc(p.label)}</b> <small>${p.min_servings}+ servings · ${p.created_at.slice(0, 10)}</small><div class=btns><button onclick="openP(${p.id})">Open list</button><button onclick="reuse(${p.id})">Reuse recipes</button></div></div>`).join('') || '<p>Nothing yet.</p>') + '<button class=go onclick="logout()">Log out</button>'
+    };
+    const loginView = () => `<h2>Log in</h2><form onsubmit="login(event)"><label>Name<input name=name autocomplete=username required></label><label>Password<input name=password type=password autocomplete=current-password required></label><button class=go>Log in</button></form>`;
+    async function login(e) { e.preventDefault(); try { await api('/login', 'POST', Object.fromEntries(new FormData(e.target))); S.auth = true; S.tab = 'new'; render(); init() } catch (x) { alert(x.message) } }
+    async function logout() { try { await api('/logout', 'POST', {}) } catch { } localStorage.clear(); location.reload() }
+    function render() { if (!S.auth) { $('#tabs').innerHTML = ''; $('#v').innerHTML = loginView(); return } $('#tabs').innerHTML = TABS.map(([k, l]) => `<button class="${k == S.tab ? 'on' : ''}" onclick="go('${k}')">${l}</button>`).join(''); $('#v').innerHTML = VIEWS[S.tab]() }
+    const go = t => { S.tab = t; render(); scrollTo(0, 0) };
+    const pick = (id, on) => on ? S.sel.add(id) : S.sel.delete(id);
+    async function make() {
+      try {
+        await api('/pantry', 'PUT', { items: $('#pn').value.split('\n') }); S.ms = +$('#ms').value;
+        S.plan = await api('/plans', 'POST', { recipe_ids: [...S.sel], min_servings: S.ms, label: $('#lb').value });
+        S.pantry = await api('/pantry'); S.hist = await api('/plans'); save(); go('cook')
+      } catch (e) { alert(e.message) }
+    }
+    async function addR(e) { e.preventDefault(); try { await api('/recipes', 'POST', Object.fromEntries(new FormData(e.target))); S.recipes = await api('/recipes'); save(); render() } catch (x) { alert(x.message) } }
+    async function openP(id) { try { S.plan = await api('/plans/' + id); save(); go('list') } catch (e) { alert(e.message) } }
+    function reuse(id) { const p = S.hist.find(p => p.id == id); S.sel = new Set(p.recipe_ids); S.ms = p.min_servings; go('new') }
+    function tick(id, on) { S.plan.list.find(i => i.id == id).checked = on ? 1 : 0; S.q.push({ id, checked: on }); save(); render(); flush() }
+    async function flush() { // queue check-offs so they survive poor signal; sync when back online
+      while (S.q.length) { try { await api('/items/' + S.q[0].id, 'POST', { checked: S.q[0].checked }) } catch (e) { if (e instanceof TypeError || e.status == 401) break } S.q.shift() }
+      save(); if (S.tab == 'list') render()
+    }
+    async function init() {
+      try {
+        await flush();[S.recipes, S.pantry, S.hist] = await Promise.all([api('/recipes'), api('/pantry'), api('/plans')]);
+        if (!S.q.length) S.plan = await api('/plans/active'); save(); $('#st').textContent = ''
+      }
+      catch (e) { if (e.status != 401) $('#st').textContent = 'Offline: showing your saved copy' }
+      if (S.tab != 'new' && S.tab != 'recipes') render()
+    }
+    addEventListener('online', init); addEventListener('visibilitychange', () => { if (!document.hidden) init() });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+    render();
+    init();</script>
+</body>
+
+</html>

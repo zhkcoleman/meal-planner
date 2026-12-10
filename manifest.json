@@ -1,0 +1,8 @@
+{
+  "name": "Meal planner",
+  "short_name": "Meals",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f3",
+  "theme_color": "#2e7d4f"
+}
